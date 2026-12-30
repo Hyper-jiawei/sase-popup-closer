@@ -1,6 +1,6 @@
 # SASE Popup Closer for macOS
 
-自动关闭阿里云 SASE 的“服务授权”提醒窗口。每 3 秒检查一次，只匹配指定的应用标识和窗口标题。
+自动关闭阿里云 SASE 的“服务授权”提醒窗口。随 SASE 按需启停，SASE 运行期间每 1 秒检查一次，只匹配指定的应用标识和窗口标题；SASE 未运行时自动退出，不占后台资源。
 
 ## 快速安装
 
@@ -22,11 +22,11 @@
 ## 工作原理
 
 ```text
-当前用户登录
+SASE 启动（WatchPaths 触发）
     ↓
-launchd 启动后台工具
+launchd 按需拉起后台工具（SASE 未运行或退出时自动退出）
     ↓
-每 3 秒定位 com.aliyun.security.sase
+每 1 秒定位 com.aliyun.security.sase
     ↓
 窗口标题完全等于“SASE服务授权”或“SASE Service Authorization”？
     ↓ 是

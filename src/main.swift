@@ -56,9 +56,13 @@ if CommandLine.arguments.contains("--self-test") {
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
 
+func isSASERunning() -> Bool {
+    !NSRunningApplication.runningApplications(withBundleIdentifier: targetBundleID).isEmpty
+}
+
 if CommandLine.arguments.contains("--check") {
     log("Accessibility access: \(AXIsProcessTrusted())")
-    log("SASE running: \(!NSRunningApplication.runningApplications(withBundleIdentifier: targetBundleID).isEmpty)")
+    log("SASE running: \(isSASERunning())")
     inspect(close: false)
     exit(0)
 }
@@ -69,8 +73,37 @@ if CommandLine.arguments.contains("--once") {
     exit(0)
 }
 
+// On-demand mode: only stay alive while SASE is running.
+var running = isSASERunning()
+if !running {
+    for _ in 0..<3 {
+        Thread.sleep(forTimeInterval: 0.5)
+        if isSASERunning() {
+            running = true
+            break
+        }
+    }
+}
+guard running else { exit(0) }
+
+NSWorkspace.shared.notificationCenter.addObserver(
+    forName: NSWorkspace.didTerminateApplicationNotification,
+    object: nil,
+    queue: .main
+) { notification in
+    guard let terminated = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+          terminated.bundleIdentifier == targetBundleID,
+          !isSASERunning() else { return }
+    log("SASE exited; stopping watcher")
+    exit(0)
+}
+
 var previousTrust: Bool?
 func tick() {
+    guard isSASERunning() else {
+        log("SASE not running; stopping watcher")
+        exit(0)
+    }
     let trusted = AXIsProcessTrusted()
     if previousTrust != trusted {
         log(trusted ? "Watcher active; exact SASE authorization windows only" : "Waiting for Accessibility permission; no windows inspected")
@@ -80,6 +113,7 @@ func tick() {
 }
 
 tick()
-let timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in tick() }
+let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in tick() }
+timer.tolerance = 0.2
 RunLoop.main.add(timer, forMode: .common)
 app.run()
